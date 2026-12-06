@@ -45,10 +45,15 @@ volumes:
 
 asset_path: /rails/public/assets
 
+# Images build where Kamal runs: on the GitHub Actions runner for deploys from CI
+# (see docs/deploy.md), never on the production host.
 builder:
   arch: amd64
-  remote: ssh://root@5.78.67.11
-
+<% if ENV["GITHUB_ACTIONS"] == "true" %>
+  cache:
+    type: gha
+    options: mode=max
+<% end %>
   args:
     RUBY_VERSION: 3.3.14
   secrets:
