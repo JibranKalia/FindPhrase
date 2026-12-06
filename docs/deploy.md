@@ -2,7 +2,7 @@
 
 ## How deploys work
 
-Every push to `main` deploys from GitHub Actions. The `deploy` job in `.github/workflows/ci.yml` runs after `scan_ruby`, `scan_js`, `lint` and `test` all pass, on a GitHub-hosted `ubuntu-latest` runner:
+Every push to `main` deploys from GitHub Actions. The `deploy` job in `.github/workflows/ci.yml` runs after `scan_ruby`, `scan_js`, `lint` and `test` all pass, on a GitHub-hosted `ubuntu-24.04` runner (amd64; `ubuntu-latest` is 26.04, which has no prebuilt Ruby 3.3.8):
 
 1. It checks that the commit it tested is still the head of `main`, so a rerun or a slow older run never rolls production back.
 2. It writes the deploy key to `~/.ssh/id_ed25519` and the server's host keys, pinned in the workflow, to `~/.ssh/known_hosts`.
