@@ -59,3 +59,7 @@ bundle exec brakeman
 # Reset data
 bin/rails db:reset transcripts:import
 ```
+
+## Deployment
+
+Every push to `main` deploys from GitHub Actions with Kamal once the checks pass; the production server no longer builds images. See [docs/deploy.md](docs/deploy.md) for how it works and the GitHub secrets it needs.
