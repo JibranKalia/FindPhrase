@@ -19,13 +19,13 @@ module SearchHelper
 
   def format_timestamp(timestamp)
     return "" if timestamp.blank?
-    
+
     # Convert from "00:18:16,000" format to "18:16"
     if timestamp.match(/(\d{2}):(\d{2}):(\d{2}),?(\d{3})?/)
       hours = $1.to_i
       minutes = $2.to_i
       seconds = $3.to_i
-      
+
       # For episodes under 30 minutes, show as MM:SS
       if hours == 0
         "#{minutes}:#{seconds.to_s.rjust(2, '0')}"

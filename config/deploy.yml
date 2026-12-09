@@ -50,7 +50,7 @@ builder:
   remote: ssh://root@5.78.67.11
 
   args:
-    RUBY_VERSION: 3.3.8
+    RUBY_VERSION: 3.3.14
   secrets:
     - GITHUB_TOKEN
     - RAILS_MASTER_KEY
