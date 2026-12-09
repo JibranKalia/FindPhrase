@@ -5,7 +5,7 @@ class CreateFavoriteSegments < ActiveRecord::Migration[8.0]
 
       t.timestamps
     end
-    
+
     add_index :favorite_segments, :transcript_segment_id, unique: true, name: 'index_favorite_segments_on_segment_id_unique'
   end
 end
