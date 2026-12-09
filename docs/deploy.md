@@ -10,7 +10,7 @@ Every push to `main` deploys from GitHub Actions. The `deploy` job in `.github/w
 
 Deploys share the `production` concurrency group and never cancel each other. Pull requests run the checks but never deploy.
 
-The `production` GitHub environment has a deployment branch policy that admits only `main`, so the deploy key is out of reach of any other branch's workflow, even one that edits `ci.yml`.
+The `production` GitHub environment has a deployment branch policy that admits only `main`, so the deploy secrets are out of reach of any other branch's workflow, even one that edits `ci.yml`.
 
 The production server no longer builds images: `config/deploy.yml` has no `builder.remote`, so deploys need no root SSH and run no BuildKit container on the host. The gha build cache is switched on only when `GITHUB_ACTIONS=true`; a local `bin/kamal deploy` still works, building with the laptop's own Docker, which must be able to build amd64 images.
 
@@ -18,14 +18,14 @@ The host keys in the workflow were taken from a trusted connection's `known_host
 
 ## GitHub secrets
 
-The deploy job needs these Actions secrets on `JibranKalia/FindPhrase`. `SSH_PRIVATE_KEY` is a secret of the `production` environment; the other three are repository secrets. `.kamal/secrets` reads the generic names in CI and the prefixed names in a local shell.
+The deploy job needs these Actions secrets on `JibranKalia/FindPhrase`. All four are secrets of the `production` environment, not repository secrets. `.kamal/secrets` reads the generic names in CI and the prefixed names in a local shell.
 
 | Secret | Value | Local source |
 | --- | --- | --- |
 | `KAMAL_REGISTRY_PASSWORD` | Docker Hub access token for `jibrankalia` | `$KAMAL_REGISTRY_PASSWORD` |
 | `RAILS_MASTER_KEY` | The production credentials key | `config/credentials/production.key` (ignored), or the running app's Kamal env file on the server |
 | `POSTGRES_PASSWORD` | Password of the `find_phrase` Postgres user | `$FIND_PHRASE_POSTGRES_PASSWORD` |
-| `SSH_PRIVATE_KEY` (environment `production`) | Private half of the CI deploy key for `app@5.78.67.11` | Generated once, below |
+| `SSH_PRIVATE_KEY` | Private half of the CI deploy key for `app@5.78.67.11` | Generated once, below |
 
 `GITHUB_TOKEN`, listed in `builder.secrets`, needs no secret: the job passes the Actions token. The Dockerfile doesn't read it today.
 
@@ -36,14 +36,14 @@ Run from the FindPhrase checkout. Set values with `printf '%s'`, never `gh secre
 ```bash
 R=JibranKalia/FindPhrase
 
-printf '%s' "$KAMAL_REGISTRY_PASSWORD" | gh secret set KAMAL_REGISTRY_PASSWORD -R "$R"
-printf '%s' "$FIND_PHRASE_POSTGRES_PASSWORD" | gh secret set POSTGRES_PASSWORD -R "$R"
+printf '%s' "$KAMAL_REGISTRY_PASSWORD" | gh secret set KAMAL_REGISTRY_PASSWORD --env production -R "$R"
+printf '%s' "$FIND_PHRASE_POSTGRES_PASSWORD" | gh secret set POSTGRES_PASSWORD --env production -R "$R"
 
 # From the key file when this checkout has it:
-printf '%s' "$(cat config/credentials/production.key)" | gh secret set RAILS_MASTER_KEY -R "$R"
+printf '%s' "$(cat config/credentials/production.key)" | gh secret set RAILS_MASTER_KEY --env production -R "$R"
 # Otherwise from the env file Kamal wrote for the running app:
 printf '%s' "$(ssh app@5.78.67.11 "sed -n 's/^RAILS_MASTER_KEY=//p' .kamal/apps/find-phrase/env/roles/web.env")" \
-  | gh secret set RAILS_MASTER_KEY -R "$R"
+  | gh secret set RAILS_MASTER_KEY --env production -R "$R"
 ```
 
 ### The CI deploy key
@@ -60,8 +60,8 @@ ssh -i "$dir/key" -o IdentitiesOnly=yes app@5.78.67.11 'docker ps --format "{{.N
 gh secret set SSH_PRIVATE_KEY --env production -R "$R" < "$dir/key"
 rm -f "$dir/key" "$dir/key.pub" && rmdir "$dir"
 
-gh secret list -R "$R"                   # expect the three repository secrets
-gh secret list --env production -R "$R"   # expect SSH_PRIVATE_KEY
+gh secret list -R "$R"                   # expect none
+gh secret list --env production -R "$R"   # expect all four
 ```
 
 To rotate the key, delete the `findphrase-ci-deploy` line from `/home/app/.ssh/authorized_keys` and run the block again.
