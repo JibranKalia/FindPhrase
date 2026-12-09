@@ -103,8 +103,9 @@ jobs:
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [scan_ruby, scan_js, lint, test]
-    # ubuntu-latest is 26.04, where setup-ruby has no Ruby 3.3.8 build. Move with .ruby-version.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
+    # SSH_PRIVATE_KEY is an environment secret; the environment admits only main.
+    environment: production
     permissions:
       contents: read
     concurrency:
