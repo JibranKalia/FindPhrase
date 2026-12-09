@@ -99,3 +99,67 @@ jobs:
           name: screenshots
           path: ${{ github.workspace }}/tmp/screenshots
           if-no-files-found: ignore
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [scan_ruby, scan_js, lint, test]
+    runs-on: ubuntu-latest
+    # Every deploy secret is a secret of this environment, which admits only main.
+    environment: production
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    concurrency:
+      group: production
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # A rerun of an older run, or one that finished after a newer push, must not roll production back.
+      - name: Verify tested commit is current main
+        run: |
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+            echo "::error::Refusing to deploy a superseded main commit."
+            exit 1
+          fi
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+          bundler-cache: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # Lets config/deploy.yml's gha build cache reach the Actions cache service.
+      - name: Expose GitHub Actions cache to Docker
+        uses: crazy-max/ghaction-github-runtime@v3
+
+      # The host keys are pinned here, taken from a trusted connection, rather than
+      # trusted from an ssh-keyscan at deploy time. Update them if the server is rebuilt.
+      - name: Configure production SSH key
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          cat > ~/.ssh/known_hosts <<'EOF'
+          5.78.67.11 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBUYK5fJohZ4KZqrXCy7QOy0eCmr/998TlIg/S6bZKI4
+          5.78.67.11 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDNL1k0VipaPnCmzFAQdyhGWDpxcrKlCJDEScvhByNaCmQplw5x2xM+I4PTPit+8whlvDu6Qdqw70nclPQOm3m9V4g7yrI5iJnWnwONMyflEkkLL4FDfAnXIpzOAGlZPhGr5ejXnoM2qTy5HCDhWNlhfKD7SpgHI3QTw5vCllxLWKbgl5kf+bGVpTFfexZhEwqEJYYUH8TPNoj7kZfSabMiHEapIihGmWfVx0MihipNRDFoH5rIdb2Y/FbYnniUmUD0tjuq7k94BbSpq6WfcLcHpyulzSeAN+XWscM48AIzYBJYtAonUDn9cR0BC4hm2iMYr1Yu0eYFEm8pezi8YoJWnDE9TY+1L6UWJO0nXYLkXQnVJ6lK2XOgUFEiQda7rZE6xLwmo+6pE4sOgwJ+aRpQAggIz2Jl8Gdx4F51aMa6EeZzX977UrslMcNPXCbDIbp7BaLp83uChgHyVGWUxjhpsn5zxL4BqEVc2FXyRbRWou7UackgEyPusWipl0AN9DE=
+          5.78.67.11 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBMz9PQNm7+7dii0nRV+f/dHW9J2cLEhjTYfJcO7gkNJQkU8C5Is4SwXXQoFaLnzwQac9UbaAekg6e2D2lzW8+js=
+          EOF
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      - name: Deploy production
+        env:
+          KAMAL_REGISTRY_PASSWORD: ${{ secrets.KAMAL_REGISTRY_PASSWORD }}
+          RAILS_MASTER_KEY: ${{ secrets.RAILS_MASTER_KEY }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bin/kamal deploy
